@@ -329,6 +329,7 @@ async fn http_responses_use_websocket_lite_prewarm_and_return_sse() {
             .send(),
     );
     let mut connection = upstream.accept().await;
+    assert!(!connection.headers.contains_key(USER_AGENT));
     let prewarm = connection.prewarm().await;
     let turn = connection.request().await;
     connection.send(json!({"type":"response.output_text.done","text":"OK"}));
@@ -423,6 +424,8 @@ async fn capacity_errors_include_retry_advice_in_the_sse_error_body_for_hermes()
                 .send(),
         );
         let mut connection = upstream.accept().await;
+        assert_eq!(connection.headers[USER_AGENT], user_agent);
+        assert_eq!(connection.headers.get_all(USER_AGENT).iter().count(), 1);
         connection.prewarm().await;
         connection.request().await;
         let created = json!({"type": "response.created", "response": {

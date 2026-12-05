@@ -1,9 +1,8 @@
-use http::{HeaderMap, HeaderValue};
+use http::{HeaderMap, HeaderValue, header::USER_AGENT};
 use serde_json::Value;
 
 pub(crate) const CODEX_ORIGINATOR: &str = "codex_cli_rs";
 pub(crate) const CODEX_VERSION: &str = "0.169.1";
-pub(crate) const CODEX_USER_AGENT: &str = "codex_cli_rs/0.169.1 (codex-api)";
 
 const CODEX_PASSTHROUGH_HEADERS: &[&str] = &[
     "originator",
@@ -24,6 +23,14 @@ const CODEX_PASSTHROUGH_HEADERS: &[&str] = &[
     "x-responsesapi-include-timing-metrics",
     "x-openai-internal-codex-responses-lite",
 ];
+
+pub(crate) fn user_agent_header(source: &HeaderMap) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if let Some(value) = source.get(USER_AGENT) {
+        headers.insert(USER_AGENT, value.clone());
+    }
+    headers
+}
 
 pub(crate) fn codex_passthrough_headers(source: &HeaderMap) -> HeaderMap {
     let mut headers = HeaderMap::new();

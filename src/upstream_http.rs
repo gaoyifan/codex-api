@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyhow::{Context, ensure};
-use http::HeaderMap;
 use http::header::{ACCEPT, USER_AGENT};
+use http::{HeaderMap, HeaderValue};
 use reqwest::{
     Response, StatusCode,
     multipart::{Form, Part},
@@ -14,7 +14,7 @@ use tokio::sync::Mutex;
 use url::Url;
 
 use crate::upstream_headers::{
-    CODEX_ORIGINATOR, CODEX_USER_AGENT, CODEX_VERSION, codex_request_headers,
+    CODEX_ORIGINATOR, CODEX_VERSION, codex_request_headers, user_agent_header,
 };
 use crate::{
     Clock,
@@ -41,6 +41,7 @@ struct CachedModels {
 }
 
 const MODELS_CACHE_TTL: Duration = Duration::hours(1);
+const MODELS_USER_AGENT: &str = "codex_cli_rs/0.169.1 (codex-api)";
 
 impl UpstreamHttpClient {
     pub(crate) fn new(
@@ -97,7 +98,12 @@ impl UpstreamHttpClient {
         }
 
         let payload: Value = self
-            .send_authenticated(&self.models_url, "application/json", None)
+            .send_authenticated(
+                &self.models_url,
+                "application/json",
+                None,
+                HeaderMap::from_iter([(USER_AGENT, HeaderValue::from_static(MODELS_USER_AGENT))]),
+            )
             .await?
             .error_for_status()?
             .json()
@@ -122,22 +128,35 @@ impl UpstreamHttpClient {
         Ok(models)
     }
 
-    pub(crate) async fn usage(&self) -> anyhow::Result<crate::usage::AccountUsage> {
-        self.send_authenticated(&self.usage_url, "application/json", None)
-            .await?
-            .error_for_status()?
-            .json()
-            .await
-            .context("upstream usage request failed")
+    pub(crate) async fn usage(
+        &self,
+        headers: &HeaderMap,
+    ) -> anyhow::Result<crate::usage::AccountUsage> {
+        self.send_authenticated(
+            &self.usage_url,
+            "application/json",
+            None,
+            user_agent_header(headers),
+        )
+        .await?
+        .error_for_status()?
+        .json()
+        .await
+        .context("upstream usage request failed")
     }
 
-    pub(crate) async fn voices(&self) -> anyhow::Result<Value> {
-        self.send_authenticated(&self.voices_url, "application/json", None)
-            .await?
-            .error_for_status()?
-            .json()
-            .await
-            .context("upstream voices request failed")
+    pub(crate) async fn voices(&self, headers: &HeaderMap) -> anyhow::Result<Value> {
+        self.send_authenticated(
+            &self.voices_url,
+            "application/json",
+            None,
+            user_agent_header(headers),
+        )
+        .await?
+        .error_for_status()?
+        .json()
+        .await
+        .context("upstream voices request failed")
     }
 
     pub(crate) async fn model(&self, slug: &str) -> anyhow::Result<Option<Value>> {
@@ -156,7 +175,8 @@ impl UpstreamHttpClient {
         self.send_authenticated(
             &self.responses_url,
             "text/event-stream",
-            Some((body, downstream_headers)),
+            Some(body),
+            codex_request_headers(downstream_headers, body),
         )
         .await
     }
@@ -169,16 +189,22 @@ impl UpstreamHttpClient {
     ) -> anyhow::Result<Response> {
         let mut url = self.images_url.clone();
         url.set_path(&format!("{}/{operation}", self.images_url.path()));
-        self.send_authenticated(&url, "application/json", Some((body, downstream_headers)))
-            .await
+        self.send_authenticated(
+            &url,
+            "application/json",
+            Some(body),
+            codex_request_headers(downstream_headers, body),
+        )
+        .await
     }
 
-    pub(crate) async fn speech(&self, text: &str) -> anyhow::Result<Response> {
+    pub(crate) async fn speech(&self, text: &str, headers: &HeaderMap) -> anyhow::Result<Response> {
         let body = serde_json::json!({"text": text, "speed": 1});
         self.send_authenticated(
             &self.speech_url,
             "audio/mpeg, application/json",
-            Some((&body, &HeaderMap::new())),
+            Some(&body),
+            user_agent_header(headers),
         )
         .await
     }
@@ -188,7 +214,9 @@ impl UpstreamHttpClient {
         audio: bytes::Bytes,
         filename: &'static str,
         mime: &str,
+        headers: &HeaderMap,
     ) -> anyhow::Result<Response> {
+        let headers = user_agent_header(headers);
         let send_once = |credential: &CredentialSnapshot| {
             let mut request = self
                 .client
@@ -197,7 +225,7 @@ impl UpstreamHttpClient {
                 .header("ChatGPT-Account-ID", &credential.account_id)
                 .header("originator", CODEX_ORIGINATOR)
                 .header("version", CODEX_VERSION)
-                .header(USER_AGENT, CODEX_USER_AGENT)
+                .headers(headers.clone())
                 .header(ACCEPT, "application/json");
             let file = Part::stream(audio.clone())
                 .file_name(filename)
@@ -226,7 +254,8 @@ impl UpstreamHttpClient {
         &self,
         url: &Url,
         accept: &str,
-        payload: Option<(&Value, &HeaderMap)>,
+        payload: Option<&Value>,
+        headers: HeaderMap,
     ) -> anyhow::Result<Response> {
         let send_once = |credential: &CredentialSnapshot| {
             let request = if payload.is_some() {
@@ -238,12 +267,10 @@ impl UpstreamHttpClient {
             .header("ChatGPT-Account-ID", &credential.account_id)
             .header("originator", CODEX_ORIGINATOR)
             .header("version", CODEX_VERSION)
-            .header(USER_AGENT, CODEX_USER_AGENT)
+            .headers(headers.clone())
             .header(ACCEPT, accept);
             let request = match payload {
-                Some((body, headers)) => request
-                    .headers(codex_request_headers(headers, body))
-                    .json(body),
+                Some(body) => request.json(body),
                 None => request,
             };
             request.send()

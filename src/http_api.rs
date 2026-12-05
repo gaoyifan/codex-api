@@ -42,7 +42,7 @@ pub(crate) async fn usage(
     tokio::select! {
         biased;
         _ = state.shutdown.cancelled() => Err(ApiError::shutdown()),
-        result = state.upstream_http.usage() => {
+        result = state.upstream_http.usage(&headers) => {
             result.map(Json).map_err(|_| ApiError::gateway("Upstream usage request failed"))
         }
     }

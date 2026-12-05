@@ -1024,6 +1024,7 @@ async fn one_downstream_socket_uses_one_authenticated_codex_upstream_and_normali
         Some(&format!("Bearer {CLIENT_KEY}")),
         &[
             ("thread_id", "thread-123"),
+            ("user-agent", "HermesAgent/test"),
             ("x-codex-beta-features", "beta-one"),
             ("x-oai-attestation", "must-not-pass"),
         ],
@@ -1060,12 +1061,8 @@ async fn one_downstream_socket_uses_one_authenticated_codex_upstream_and_normali
         headers.get("version").and_then(|value| value.to_str().ok()),
         Some("0.169.1")
     );
-    assert!(
-        headers
-            .get("user-agent")
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.starts_with("codex_cli_rs/0.169.1 "))
-    );
+    assert_eq!(headers["user-agent"], "HermesAgent/test");
+    assert_eq!(headers.get_all("user-agent").iter().count(), 1);
     assert_eq!(
         headers
             .get("thread_id")

@@ -506,15 +506,18 @@ async fn streams_chat_text_and_terminal_usage() {
 
 #[tokio::test]
 async fn chat_completions_forwards_the_codex_header_allowlist() {
-    let upstream = ScriptedUpstream::start(vec![UpstreamReply::events(vec![completed_event(
-        "resp_headers",
-        text_output("done"),
-    )])])
+    let upstream = ScriptedUpstream::start(
+        ["resp_headers", "resp_without_ua"]
+            .into_iter()
+            .map(|id| UpstreamReply::events(vec![completed_event(id, text_output("done"))]))
+            .collect(),
+    )
     .await;
     let relay = TestRelay::start(&upstream).await;
 
     let response = relay
         .request(&minimal_request())
+        .header(header::USER_AGENT, "HermesAgent/test")
         .header("x-openai-subagent", "reviewer")
         .header("x-codex-installation-id", "must-not-pass")
         .send()
@@ -523,11 +526,27 @@ async fn chat_completions_forwards_the_codex_header_allowlist() {
     assert_eq!(response.status(), StatusCode::OK);
 
     let headers = upstream.state.latest_headers.lock().await;
+    assert_eq!(headers.get(header::USER_AGENT).unwrap(), "HermesAgent/test");
+    assert_eq!(headers.get_all(header::USER_AGENT).iter().count(), 1);
     assert_eq!(headers.get("x-openai-subagent").unwrap(), "reviewer");
     assert!(!headers.contains_key("x-codex-installation-id"));
     assert_ne!(
         headers.get(header::AUTHORIZATION).unwrap(),
         format!("Bearer {API_KEY}").as_str()
+    );
+    drop(headers);
+
+    assert_eq!(
+        relay.post(&minimal_request()).await.status(),
+        StatusCode::OK
+    );
+    assert!(
+        !upstream
+            .state
+            .latest_headers
+            .lock()
+            .await
+            .contains_key(header::USER_AGENT)
     );
 }
 

@@ -69,7 +69,7 @@ pub(crate) async fn voices(
     let upstream = tokio::select! {
         biased;
         _ = state.shutdown.cancelled() => return Err(ApiError::shutdown()),
-        result = state.upstream_http.voices() => {
+        result = state.upstream_http.voices(&headers) => {
             result.map_err(|_| ApiError::gateway("Upstream voices request failed"))?
         }
     };
@@ -100,6 +100,7 @@ pub(crate) async fn voices(
 
 pub(crate) async fn speech(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     request: Request,
 ) -> Result<Response, ApiError> {
     let Json(request) = Json::<SpeechRequest>::from_request(request, &state)
@@ -123,14 +124,18 @@ pub(crate) async fn speech(
         biased;
         _ = state.shutdown.cancelled() => Err(ApiError::shutdown()),
         _ = tokio::time::sleep(AUDIO_TIMEOUT) => Err(ApiError::gateway("Upstream speech timed out")),
-        result = synthesize(&state, &request.input) => result,
+        result = synthesize(&state, &request.input, &headers) => result,
     }
 }
 
-async fn synthesize(state: &AppState, text: &str) -> Result<Response, ApiError> {
+async fn synthesize(
+    state: &AppState,
+    text: &str,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
     let upstream = state
         .upstream_http
-        .speech(text)
+        .speech(text, headers)
         .await
         .map_err(|_| ApiError::gateway("Upstream speech request failed"))?;
     let upstream = check_upstream(upstream)?;
@@ -171,6 +176,7 @@ async fn synthesize(state: &AppState, text: &str) -> Result<Response, ApiError> 
 
 pub(crate) async fn transcriptions(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     request: Request,
 ) -> Result<impl IntoResponse, ApiError> {
     let mut form = Multipart::from_request(request, &state)
@@ -218,7 +224,7 @@ pub(crate) async fn transcriptions(
         biased;
         _ = state.shutdown.cancelled() => Err(ApiError::shutdown()),
         _ = tokio::time::sleep(AUDIO_TIMEOUT) => Err(ApiError::gateway("Upstream transcription timed out")),
-        result = transcribe(&state, body, filename, mime) => result.map(Json),
+        result = transcribe(&state, body, filename, mime, &headers) => result.map(Json),
     }
 }
 
@@ -227,10 +233,11 @@ async fn transcribe(
     audio: Bytes,
     filename: &'static str,
     mime: &str,
+    headers: &HeaderMap,
 ) -> Result<Transcript, ApiError> {
     let upstream = state
         .upstream_http
-        .transcribe(audio, filename, mime)
+        .transcribe(audio, filename, mime, headers)
         .await
         .map_err(|_| ApiError::gateway("Upstream transcription request failed"))?;
     let body = read_limited(check_upstream(upstream)?, MAX_TRANSCRIPT).await?;

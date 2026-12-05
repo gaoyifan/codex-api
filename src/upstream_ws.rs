@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context, bail};
 use futures_util::{SinkExt, StreamExt};
 use http::HeaderValue;
-use http::header::{AUTHORIZATION, USER_AGENT};
+use http::header::AUTHORIZATION;
 use http::{HeaderMap, StatusCode};
 use secrecy::ExposeSecret;
 use serde_json::{Map, Value};
@@ -15,9 +15,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use url::Url;
 
 use crate::credentials::{CredentialManager, CredentialSnapshot};
-use crate::upstream_headers::{
-    CODEX_ORIGINATOR, CODEX_USER_AGENT, CODEX_VERSION, codex_passthrough_headers,
-};
+use crate::upstream_headers::{CODEX_ORIGINATOR, CODEX_VERSION, codex_passthrough_headers};
 
 const OPENAI_BETA_VALUE: &str = "responses_websockets=2026-02-06";
 pub(crate) type UpstreamWebSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -236,7 +234,6 @@ async fn connect_once(
         ("openai-beta", OPENAI_BETA_VALUE),
         ("originator", CODEX_ORIGINATOR),
         ("version", CODEX_VERSION),
-        (USER_AGENT.as_str(), CODEX_USER_AGENT),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
