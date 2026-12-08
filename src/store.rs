@@ -174,7 +174,7 @@ impl Store {
     pub(crate) async fn load_or_import_credentials(
         &self,
         account_name: &str,
-        seed: &Credential,
+        seed: Option<&Credential>,
     ) -> anyhow::Result<Credential> {
         let mut transaction = self.pool.begin().await?;
         let stored = sqlx::query(
@@ -187,12 +187,17 @@ impl Store {
 
         let credential = match stored {
             None => {
+                let seed = seed.with_context(|| {
+                    format!("no saved credentials for account {account_name:?} and its auth.json seed is missing")
+                })?;
                 insert_credentials(&mut transaction, account_name, seed).await?;
                 seed.clone()
             }
             Some(row) => {
                 let current = credential_from_row(&row)?;
-                if seed.last_refresh > current.last_refresh {
+                if let Some(seed) = seed
+                    && seed.last_refresh > current.last_refresh
+                {
                     update_credentials(&mut transaction, account_name, seed).await?;
                     seed.clone()
                 } else {

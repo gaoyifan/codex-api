@@ -55,7 +55,7 @@ impl CredentialManager {
         let account_name = store.active_account().await?;
         let seed = read_auth_seed(config.account_auth_file(&account_name)?)?;
         let credential = store
-            .load_or_import_credentials(&account_name, &seed)
+            .load_or_import_credentials(&account_name, seed.as_ref())
             .await?;
 
         Ok(Self {
@@ -269,8 +269,12 @@ struct AccountClaim {
     chatgpt_account_id: Option<String>,
 }
 
-fn read_auth_seed(path: &Path) -> Result<Credential, CredentialError> {
-    let contents = std::fs::read(path).map_err(CredentialError::ReadSeed)?;
+fn read_auth_seed(path: &Path) -> Result<Option<Credential>, CredentialError> {
+    let contents = match std::fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(CredentialError::ReadSeed(error)),
+    };
     let auth: AuthFile = serde_json::from_slice(&contents).map_err(CredentialError::InvalidSeed)?;
 
     if auth.auth_mode != "chatgpt"
@@ -292,13 +296,13 @@ fn read_auth_seed(path: &Path) -> Result<Credential, CredentialError> {
     let last_refresh = OffsetDateTime::parse(&auth.last_refresh, &Rfc3339)
         .map_err(|_| CredentialError::InvalidSeedStructure)?;
 
-    Ok(Credential {
+    Ok(Some(Credential {
         account_id,
         access_expires_at: access_expiry(&auth.tokens.access_token),
         access_token: auth.tokens.access_token,
         refresh_token: auth.tokens.refresh_token,
         last_refresh,
-    })
+    }))
 }
 
 fn snapshot_from_state(state: &CredentialState) -> CredentialSnapshot {

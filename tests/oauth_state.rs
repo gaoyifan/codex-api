@@ -1742,6 +1742,35 @@ async fn rotated_access_and_refresh_tokens_persist_together_and_newer_db_wins_on
 }
 
 #[tokio::test]
+async fn missing_auth_seed_requires_saved_credentials() {
+    let fake = FakeCodexServer::start().await;
+    let now = OffsetDateTime::now_utc();
+    let access = access_token("saved-credentials", now + Duration::hours(1));
+    let auth = seed(&access, "seed-refresh", "account-a", now);
+    let fixture = RelayFixture::new(&fake, &auth);
+    std::fs::remove_file(&fixture.auth_path).expect("remove auth seed before first start");
+
+    let output = expect_seed_startup_failure(&fixture).await;
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("no saved credentials for account \"default\"")
+    );
+
+    fixture.write_seed(&auth);
+    fixture.start().await.stop();
+    std::fs::remove_file(&fixture.auth_path).expect("remove auth seed after import");
+
+    let restarted = fixture.start().await;
+    assert_success(&post_streaming_response(&restarted.responses_url()).await);
+    assert_eq!(
+        fake.upstream_requests()[0].authorization.as_deref(),
+        Some(bearer(&access).as_str())
+    );
+    assert!(fake.oauth_requests().is_empty());
+}
+
+#[tokio::test]
 async fn auth_seed_replaces_database_state_only_when_strictly_newer() {
     let fake = FakeCodexServer::start().await;
     let now = OffsetDateTime::now_utc() - Duration::hours(1);

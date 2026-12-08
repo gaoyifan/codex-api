@@ -165,11 +165,11 @@ The service waits for ledger writes, connection tasks, and any dispatched OAuth
 token rotation to finish before the process exits.
 
 The ChatGPT authentication file has the same token structure as Codex CLI's
-`auth.json` and must declare `"auth_mode": "chatgpt"`. It is a seed only. On
-first start it is imported into SQLite; on later starts it replaces SQLite
-credentials only when its `last_refresh` is strictly newer. Rotated access and
-refresh tokens are stored atomically in SQLite, and the seed file is never
-rewritten.
+`auth.json` and must declare `"auth_mode": "chatgpt"`. On first use of an
+account, the relay imports the file into SQLite. On later starts it uses the
+saved credentials if the file is missing, and imports the file only when its
+`last_refresh` is strictly newer. Rotated access and refresh tokens are stored
+atomically in SQLite. The relay leaves the seed file intact.
 
 ## Configuration
 
