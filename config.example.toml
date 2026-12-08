@@ -15,8 +15,10 @@ file_mode = "0600"
 [upstream]
 base_url = "https://chatgpt.com/backend-api/codex"
 oauth_token_url = "https://auth.openai.com/oauth/token"
-auth_file = "/path/to/codex/auth.json"
 supports_websockets = true
+
+[upstream.accounts]
+default = "/path/to/codex/auth.json"
 
 [[api_keys]]
 id = "client-a"

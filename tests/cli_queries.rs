@@ -45,7 +45,8 @@ enable_websockets = false
 path = "{}"
 
 [upstream]
-auth_file = "{}"
+accounts.default = "{}"
+accounts.second = "{}"
 supports_websockets = false
 
 [[api_keys]]
@@ -73,7 +74,8 @@ cached_input_usd_per_million = "0.10"
 output_usd_per_million = "6.00"
 "#,
                 database_path.display(),
-                directory.path().join("auth.json").display()
+                directory.path().join("auth.json").display(),
+                directory.path().join("second-auth.json").display()
             ),
         )
         .expect("write CLI fixture config");
@@ -102,6 +104,44 @@ output_usd_per_million = "6.00"
             .expect("insert fixture row");
         connection.close().await.expect("close fixture insertion");
     }
+}
+
+#[tokio::test]
+async fn account_select_saves_the_selection_shown_by_list() {
+    let fixture = Fixture::new().await;
+    let selection = fixture
+        .command("account")
+        .args(["select", "second"])
+        .output()
+        .expect("select a Codex account");
+    assert!(
+        selection.status.success(),
+        "{}",
+        String::from_utf8_lossy(&selection.stderr)
+    );
+
+    let invalid = fixture
+        .command("account")
+        .args(["select", "unknown"])
+        .output()
+        .expect("try to select an unknown Codex account");
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("unknown Codex account"));
+
+    let output = fixture
+        .command("account")
+        .arg("list")
+        .output()
+        .expect("list Codex accounts");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Selected account: second\n  default\n  second\n"
+    );
 }
 
 #[test]

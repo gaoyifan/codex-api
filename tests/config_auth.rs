@@ -283,7 +283,7 @@ path = "{}"
 [upstream]
 base_url = "{}"
 oauth_token_url = "{}/oauth/token"
-auth_file = "{}"
+accounts.default = "{}"
 supports_websockets = false
 
 [[api_keys]]
@@ -492,15 +492,15 @@ async fn missing_required_configuration_fields_fail_before_listening() {
             "path",
         ),
         (
-            "auth file",
+            "default account",
             |config| {
                 config
                     .lines()
-                    .filter(|line| !line.starts_with("auth_file ="))
+                    .filter(|line| !line.starts_with("accounts.default ="))
                     .collect::<Vec<_>>()
                     .join("\n")
             },
-            "auth_file",
+            "upstream.accounts.default",
         ),
         (
             "API keys",
@@ -553,7 +553,7 @@ async fn unknown_fields_are_rejected_at_every_configuration_level() {
         ("top-level", "\nunexpected = true\n", "unexpected"),
         ("server", "\nserver_typo = true\n", "server_typo"),
         ("state", "\nstate_typo = true\n", "state_typo"),
-        ("upstream", "\nupstream_typo = true\n", "upstream_typo"),
+        ("upstream", "\nauth_file = \"old-auth.json\"\n", "auth_file"),
         ("API key", "\nkey_typo = true\n", "key_typo"),
         ("model price", "\nprice_typo = true\n", "price_typo"),
     ];

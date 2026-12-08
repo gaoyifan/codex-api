@@ -231,7 +231,7 @@ path = "{}"
 [upstream]
 base_url = "{upstream_base_url}"
 oauth_token_url = "{upstream_base_url}/oauth/token"
-auth_file = "{}"
+accounts.default = "{}"
 supports_websockets = false
 
 [[api_keys]]

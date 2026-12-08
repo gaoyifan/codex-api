@@ -110,6 +110,7 @@ in
     users.groups = lib.mkIf (cfg.group == "codex-api") { codex-api = { }; };
 
     environment.systemPackages = [ cfg.package ];
+    environment.etc."codex-api/config.toml".source = configFile;
     environment.sessionVariables.CODEX_API_CONFIG = "${configFile}";
 
     systemd.services.codex-api = {

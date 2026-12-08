@@ -79,8 +79,7 @@ pub async fn run_with_clock(config_path: &Path, clock: Arc<dyn Clock>) -> anyhow
     let credentials = Arc::new(
         credentials::CredentialManager::load(
             Arc::clone(&store),
-            &config.upstream.auth_file,
-            config.upstream.oauth_token_url.clone(),
+            &config.upstream,
             http_client.clone(),
             Arc::clone(&clock),
         )

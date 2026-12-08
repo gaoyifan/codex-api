@@ -15,6 +15,7 @@ use time::{
 };
 
 use crate::config::Config;
+use crate::store::SELECT_ACTIVE_ACCOUNT;
 
 #[derive(Debug, Parser)]
 #[command(name = "codex-api")]
@@ -46,6 +47,17 @@ enum Command {
     Stat(StatArgs),
     /// Show the Codex account's live quota usage (requires the running relay).
     Usage,
+    /// Manage the relay's Codex account selection.
+    #[command(subcommand)]
+    Account(AccountCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum AccountCommand {
+    /// List configured accounts and show the selected account.
+    List,
+    /// Select the account to use on the next relay start.
+    Select { name: String },
 }
 
 #[derive(Debug, ClapArgs)]
@@ -80,7 +92,38 @@ pub(crate) async fn run() -> anyhow::Result<()> {
         Command::AudioLogs { limit } => print_audio_logs(&args.config, limit).await,
         Command::Stat(stat) => print_stat(&args.config, stat).await,
         Command::Usage => print_usage(&args.config).await,
+        Command::Account(command) => manage_account(&args.config, command).await,
     }
+}
+
+async fn manage_account(config_path: &Path, command: AccountCommand) -> anyhow::Result<()> {
+    let config = Config::load(config_path)?;
+    match command {
+        AccountCommand::List => {
+            let mut connection = open_read_only(&config.state.path).await?;
+            let selected: String = sqlx::query_scalar(SELECT_ACTIVE_ACCOUNT)
+                .fetch_one(&mut connection)
+                .await
+                .context("failed to read the active Codex account")?;
+            println!("Selected account: {selected}");
+            for name in config.upstream.accounts.keys() {
+                println!("  {name}");
+            }
+        }
+        AccountCommand::Select { name } => {
+            config.upstream.account_auth_file(&name)?;
+            let mut connection = SqliteConnection::connect_with(&state_options(&config.state.path))
+                .await
+                .context("failed to open SQLite state")?;
+            sqlx::query("UPDATE active_account SET account_name = ? RETURNING account_name")
+                .bind(name)
+                .fetch_one(&mut connection)
+                .await
+                .context("failed to save the active Codex account")?;
+            connection.close().await?;
+        }
+    }
+    Ok(())
 }
 
 async fn print_usage(config_path: &Path) -> anyhow::Result<()> {
@@ -324,14 +367,16 @@ fn format_local_timestamp(timestamp: OffsetDateTime) -> anyhow::Result<String> {
 }
 
 async fn open_read_only(path: &Path) -> anyhow::Result<SqliteConnection> {
-    let options = SqliteConnectOptions::new()
-        .filename(path)
-        .read_only(true)
-        .create_if_missing(false)
-        .busy_timeout(Duration::from_secs(5));
-    SqliteConnection::connect_with(&options)
+    SqliteConnection::connect_with(&state_options(path).read_only(true))
         .await
         .with_context(|| format!("failed to open SQLite state {}", path.display()))
+}
+
+fn state_options(path: &Path) -> SqliteConnectOptions {
+    SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(false)
+        .busy_timeout(Duration::from_secs(5))
 }
 
 async fn print_stat(config_path: &Path, args: StatArgs) -> anyhow::Result<()> {

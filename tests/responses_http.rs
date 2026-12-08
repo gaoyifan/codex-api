@@ -204,7 +204,7 @@ listen = "{addr}"
 path = "{}"
 [upstream]
 base_url = "{}"
-auth_file = "{}"
+accounts.default = "{}"
 [[api_keys]]
 id = "test"
 secret = "{KEY}"

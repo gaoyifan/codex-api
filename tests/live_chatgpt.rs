@@ -64,7 +64,7 @@ path = "{STATE_PATH}"
 [upstream]
 base_url = "https://chatgpt.com/backend-api/codex"
 oauth_token_url = "https://auth.openai.com/oauth/token"
-auth_file = "{AUTH_PATH}"
+accounts.default = "{AUTH_PATH}"
 supports_websockets = true
 
 [[api_keys]]

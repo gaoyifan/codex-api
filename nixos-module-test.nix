@@ -18,7 +18,10 @@ let
           settings = {
             server.listen = "127.0.0.1:8080";
             state.path = "/var/lib/codex-api/state.sqlite3";
-            upstream.auth_file = "/run/agenix/codex-api-auth";
+            upstream.accounts = {
+              default = "/run/agenix/codex-api-auth";
+              second = "/run/agenix/codex-api-second";
+            };
             model_prices."gpt-5.6-sol".max_reasoning_effort = "high";
             api_keys = [
               {
@@ -37,6 +40,9 @@ assert
   config.systemd.services.codex-api.serviceConfig.ExecStart == "${testPackage}/bin/codex-api serve";
 assert
   config.systemd.services.codex-api.environment.CODEX_API_CONFIG
+  == config.environment.sessionVariables.CODEX_API_CONFIG;
+assert
+  toString config.environment.etc."codex-api/config.toml".source
   == config.environment.sessionVariables.CODEX_API_CONFIG;
 assert builtins.elem testPackage config.environment.systemPackages;
 assert config.users.users.codex-api.isSystemUser;
@@ -76,6 +82,10 @@ pkgs.runCommand "codex-api-nixos-module-test" { } ''
     ${config.systemd.services.codex-api.environment.CODEX_API_CONFIG}
   grep -F 'secret_file = "/run/agenix/codex-api-key"' \
     ${config.systemd.services.codex-api.environment.CODEX_API_CONFIG}
+  grep -F 'default = "/run/agenix/codex-api-auth"' \
+    ${config.environment.etc."codex-api/config.toml".source}
+  grep -F 'second = "/run/agenix/codex-api-second"' \
+    ${config.environment.etc."codex-api/config.toml".source}
   grep -F '[model_prices.' \
     ${config.systemd.services.codex-api.environment.CODEX_API_CONFIG}
   grep -F 'input_usd_per_million = ' \

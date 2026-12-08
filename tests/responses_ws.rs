@@ -602,7 +602,7 @@ path = "{database_path}"
 [upstream]
 base_url = "{base_url}"
 oauth_token_url = "{oauth_url}"
-auth_file = "{auth_path}"
+accounts.default = "{auth_path}"
 supports_websockets = {supports_websockets}
 
 [[api_keys]]

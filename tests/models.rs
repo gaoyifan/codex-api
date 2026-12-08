@@ -240,7 +240,7 @@ path = "{}"
 [upstream]
 base_url = "{}{base_path}"
 oauth_token_url = "{}/oauth/token"
-auth_file = "{}"
+accounts.default = "{}"
 supports_websockets = false
 
 [[api_keys]]

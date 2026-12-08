@@ -210,7 +210,7 @@ The flake exports `nixosModules.default`. The module installs the CLI, creates
 the default `codex-api` service account, starts `codex-api serve`, and exports
 `CODEX_API_CONFIG` to both the service and login sessions. It renders the
 non-secret `settings` attribute set with `pkgs.formats.toml`; secret values stay
-in agenix or sops-nix files referenced by `auth_file` and `secret_file`.
+in agenix or sops-nix files referenced by `upstream.accounts` and `secret_file`.
 
 Add this flake as an input to the NixOS configuration and import its module. An
 el2 host module under `~/nix/nixos/hosts/el2/` can use this shape:
@@ -243,7 +243,7 @@ el2 host module under `~/nix/nixos/hosts/el2/` can use this shape:
     settings = {
       server.listen = "127.0.0.1:8080";
       state.path = "/var/lib/codex-api/state.sqlite3";
-      upstream.auth_file = config.age.secrets.codex-api-auth.path;
+      upstream.accounts.default = config.age.secrets.codex-api-auth.path;
       api_keys = [{
         id = "client-a";
         secret_file = config.age.secrets.codex-api-key.path;
@@ -261,6 +261,34 @@ Set `settings.model_prices` only when overriding that table deliberately.
 If `user` or `group` is changed from `codex-api`, define that account outside
 this module and grant it read access to the configured secret files, plus write
 access to the configured SQLite path.
+
+### Switch Codex accounts
+
+Declare each account by name in `upstream.accounts` using the runtime path to
+its `auth.json` file. Include a `default` account.
+
+```nix
+services.codex-api.settings.upstream.accounts = {
+  default = config.age.secrets.codex-api-auth.path;
+  second = config.age.secrets.codex-api-second.path;
+};
+```
+
+```bash
+codex-api account list
+sudo -u codex-api -- codex-api account select second &&
+  sudo systemctl restart codex-api.service
+```
+
+Run `account select` as the relay's service user to save the selection in
+SQLite. `account list` shows the saved selection. The next relay start applies
+it to all clients. To return to the original account, select `default` and
+restart the relay.
+
+The selected account, refreshed tokens, and shared request ledger are stored in
+the same SQLite database. On upgrade, existing credentials become the
+`default` account. Rolling back the binary requires a pre-upgrade copy of the
+database.
 
 ## Requests
 

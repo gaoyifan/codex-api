@@ -385,7 +385,7 @@ path = "{database_path}"
 [upstream]
 base_url = "{upstream_base_url}"
 oauth_token_url = "{upstream_base_url}/oauth/token"
-auth_file = "{auth_path}"
+accounts.default = "{auth_path}"
 supports_websockets = false
 
 [[api_keys]]

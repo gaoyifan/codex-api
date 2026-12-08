@@ -13,6 +13,7 @@ use tokio_util::task::TaskTracker;
 use url::Url;
 
 use crate::Clock;
+use crate::config::UpstreamConfig;
 use crate::store::{Credential, Store};
 
 const CODEX_OAUTH_CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
@@ -28,6 +29,7 @@ pub(crate) struct CredentialSnapshot {
 
 pub(crate) struct CredentialManager {
     store: Arc<Store>,
+    account_name: String,
     http: reqwest::Client,
     oauth_token_url: Url,
     clock: Arc<dyn Clock>,
@@ -46,18 +48,21 @@ type SharedRefreshOutcome = Result<CredentialSnapshot, Arc<CredentialError>>;
 impl CredentialManager {
     pub(crate) async fn load(
         store: Arc<Store>,
-        auth_file: &Path,
-        oauth_token_url: Url,
+        config: &UpstreamConfig,
         http: reqwest::Client,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, CredentialError> {
-        let seed = read_auth_seed(auth_file)?;
-        let credential = store.load_or_import_credentials(&seed).await?;
+        let account_name = store.active_account().await?;
+        let seed = read_auth_seed(config.account_auth_file(&account_name)?)?;
+        let credential = store
+            .load_or_import_credentials(&account_name, &seed)
+            .await?;
 
         Ok(Self {
             store,
+            account_name,
             http,
-            oauth_token_url,
+            oauth_token_url: config.oauth_token_url.clone(),
             clock,
             state: Mutex::new(CredentialState {
                 credential,
@@ -185,7 +190,9 @@ impl CredentialManager {
             last_refresh: self.clock.now(),
         };
 
-        self.store.save_credentials(&updated).await?;
+        self.store
+            .save_credentials(&self.account_name, &updated)
+            .await?;
         state.credential = updated;
         state.generation += 1;
         state.refresh_flight = None;

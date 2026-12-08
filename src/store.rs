@@ -17,6 +17,7 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 use crate::Clock;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+pub(crate) const SELECT_ACTIVE_ACCOUNT: &str = "SELECT account_name FROM active_account";
 
 #[derive(Clone)]
 pub(crate) struct Credential {
@@ -163,27 +164,36 @@ impl Store {
         Ok(Self { pool, clock })
     }
 
+    pub(crate) async fn active_account(&self) -> anyhow::Result<String> {
+        sqlx::query_scalar(SELECT_ACTIVE_ACCOUNT)
+            .fetch_one(&self.pool)
+            .await
+            .context("failed to read the active Codex account")
+    }
+
     pub(crate) async fn load_or_import_credentials(
         &self,
+        account_name: &str,
         seed: &Credential,
     ) -> anyhow::Result<Credential> {
         let mut transaction = self.pool.begin().await?;
         let stored = sqlx::query(
             "SELECT account_id, access_token, refresh_token, access_expires_at_ns, \
-                    last_refresh_ns FROM credentials WHERE singleton = 1",
+                    last_refresh_ns FROM credentials WHERE account_name = ?",
         )
+        .bind(account_name)
         .fetch_optional(&mut *transaction)
         .await?;
 
         let credential = match stored {
             None => {
-                insert_credentials(&mut transaction, seed).await?;
+                insert_credentials(&mut transaction, account_name, seed).await?;
                 seed.clone()
             }
             Some(row) => {
                 let current = credential_from_row(&row)?;
                 if seed.last_refresh > current.last_refresh {
-                    update_credentials(&mut transaction, seed).await?;
+                    update_credentials(&mut transaction, account_name, seed).await?;
                     seed.clone()
                 } else {
                     current
@@ -194,9 +204,13 @@ impl Store {
         Ok(credential)
     }
 
-    pub(crate) async fn save_credentials(&self, credential: &Credential) -> anyhow::Result<()> {
+    pub(crate) async fn save_credentials(
+        &self,
+        account_name: &str,
+        credential: &Credential,
+    ) -> anyhow::Result<()> {
         let mut connection = self.pool.acquire().await?;
-        update_credentials(&mut connection, credential).await
+        update_credentials(&mut connection, account_name, credential).await
     }
 
     pub(crate) async fn begin_request(
@@ -392,12 +406,14 @@ impl Store {
 
 async fn insert_credentials(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    account_name: &str,
     seed: &Credential,
 ) -> anyhow::Result<()> {
     sqlx::query(
-        "INSERT INTO credentials (singleton, account_id, access_token, refresh_token, \
-                access_expires_at_ns, last_refresh_ns) VALUES (1, ?, ?, ?, ?, ?)",
+        "INSERT INTO credentials (account_name, account_id, access_token, refresh_token, \
+                access_expires_at_ns, last_refresh_ns) VALUES (?, ?, ?, ?, ?, ?)",
     )
+    .bind(account_name)
     .bind(&seed.account_id)
     .bind(&seed.access_token)
     .bind(&seed.refresh_token)
@@ -410,17 +426,19 @@ async fn insert_credentials(
 
 async fn update_credentials(
     connection: &mut SqliteConnection,
+    account_name: &str,
     credential: &Credential,
 ) -> anyhow::Result<()> {
     let result = sqlx::query(
         "UPDATE credentials SET account_id = ?, access_token = ?, refresh_token = ?, \
-                access_expires_at_ns = ?, last_refresh_ns = ? WHERE singleton = 1",
+                access_expires_at_ns = ?, last_refresh_ns = ? WHERE account_name = ?",
     )
     .bind(&credential.account_id)
     .bind(&credential.access_token)
     .bind(&credential.refresh_token)
     .bind(optional_timestamp_ns(credential.access_expires_at)?)
     .bind(timestamp_ns(credential.last_refresh)?)
+    .bind(account_name)
     .execute(connection)
     .await?;
     ensure!(

@@ -65,9 +65,19 @@ pub(crate) struct UpstreamConfig {
         deserialize_with = "deserialize_url"
     )]
     pub(crate) oauth_token_url: Url,
-    pub(crate) auth_file: PathBuf,
+    #[serde(default)]
+    pub(crate) accounts: BTreeMap<String, PathBuf>,
     #[serde(default)]
     pub(crate) supports_websockets: bool,
+}
+
+impl UpstreamConfig {
+    pub(crate) fn account_auth_file(&self, name: &str) -> anyhow::Result<&Path> {
+        self.accounts
+            .get(name)
+            .map(PathBuf::as_path)
+            .ok_or_else(|| anyhow!("unknown Codex account {name:?}"))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -179,8 +189,20 @@ impl Config {
         if self.state.path.as_os_str().is_empty() {
             bail!("configuration state.path must not be empty");
         }
-        if self.upstream.auth_file.as_os_str().is_empty() {
-            bail!("configuration upstream.auth_file must not be empty");
+        if !self.upstream.accounts.contains_key("default") {
+            bail!("configuration requires upstream.accounts.default");
+        }
+        for (name, auth_file) in &self.upstream.accounts {
+            if name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            {
+                bail!("invalid Codex account name {name:?}");
+            }
+            if auth_file.as_os_str().is_empty() {
+                bail!("configuration upstream.accounts.{name} must not be empty");
+            }
         }
         validate_http_url("upstream.base_url", &self.upstream.base_url)?;
         validate_http_url("upstream.oauth_token_url", &self.upstream.oauth_token_url)?;
